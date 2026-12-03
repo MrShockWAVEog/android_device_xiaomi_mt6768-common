@@ -95,6 +95,9 @@ on enable-low-power
     write /dev/cpuctl/camera-daemon/cpu.uclamp.min 0
     write /dev/cpuctl/camera-daemon/cpu.uclamp.latency_sensitive 1
 
+    # AAudio callback threads use THREAD_GROUP_RT_APP.
+    write /dev/cpuctl/rt/cpu.uclamp.min 30
+
     # Enable PowerHAL hint processing
     setprop vendor.powerhal.init 1
 
