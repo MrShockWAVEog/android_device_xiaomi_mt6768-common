@@ -50,6 +50,9 @@ bluetooth.profile.sap.server.enabled?=true
 ro.vendor.mtk.bt_sap_enable=true
 
 # Camera
+# Enable ArcSoft Night tuning and lift shadows with the stock contrast and sharpness.
+vendor.debug.camera.sn.ev.dump=1
+persist.vendor.camera.snparam.fix=12,0,13
 vendor.camera.mdp.cz.enable=1
 vendor.camera.mdp.dre.enable=0
 persist.vendor.camera3.pipeline.bufnum.min.high_ram.imgo=7
