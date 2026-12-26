@@ -134,8 +134,9 @@
       "Path": "/sys/kernel/ged/hal/custom_boost_gpu_freq",
       "Values": [
         "0",
-        "2"
+        "31"
       ],
+      "DefaultIndex": 1,
       "ResetOnInit": true
     },
     {
