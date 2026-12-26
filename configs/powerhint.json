@@ -152,7 +152,7 @@
       "Name": "FGUclampMin",
       "Path": "/dev/cpuctl/foreground/cpu.uclamp.min",
       "Values": [
-        "0",
+        "10",
         "25",
         "50",
         "75",
