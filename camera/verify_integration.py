@@ -15,6 +15,7 @@ import runpy
 import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
+from zipfile import ZipFile
 
 
 def main():
@@ -23,9 +24,9 @@ def main():
     args = parser.parse_args()
     common = Path(__file__).resolve().parents[1]
     root = common.parent
-    prebuilt = common / 'prebuilt/LeicaCameraMT6768'
-    provenance = json.loads((prebuilt / 'provenance.json').read_text())
-    patch = runpy.run_path(str(common / 'camera/patch_vendor.py'))['patch']
+    prebuilt = common / 'prebuilt/Leica67'
+    vendor_patch = runpy.run_path(str(common / 'camera/patch_vendor.py'))
+    patch = vendor_patch['patch']
     checks = []
 
     def check(condition, message):
@@ -33,17 +34,40 @@ def main():
             raise ValueError(message)
         checks.append(message)
 
-    for line in (prebuilt / 'SHA256SUMS').read_text().splitlines():
-        digest, name = line.split('  ', 1)
-        check(hashlib.sha256((prebuilt / name).read_bytes()).hexdigest() == digest,
-              f'Imported file hash: {name}')
-        check(provenance['files'][name] == digest, f'Provenance hash: {name}')
     native_names = sorted(path.name for path in (prebuilt / 'lib/arm64').glob('*.so'))
-    check(len(native_names) == 32, 'All 32 app-private JNI inputs present')
+    check(len(native_names) == 49, 'All 49 app-private JNI inputs present')
     for name in native_names:
         header = (prebuilt / 'lib/arm64' / name).read_bytes()[:20]
         check(header[:6] == b'\x7fELF\x02\x01' and header[18:20] == b'\xb7\x00',
               f'ARM64 JNI: {name}')
+
+    for line in (prebuilt / 'SHA256SUMS').read_text().splitlines():
+        digest, name = line.split('  ', 1)
+        check(hashlib.sha256((prebuilt / name).read_bytes()).hexdigest() == digest,
+              f'Camera file hash: {name}')
+
+    with ZipFile(prebuilt / 'Leica67.apk') as apk:
+        config = json.loads(apk.read('assets/qigsaw_5.0.0.0_2.0.json'))
+        plugins = {item['splitName']: item for item in config['splits'] if item['builtIn']}
+        check(set(plugins) == {'mimojifu2', 'milive', 'panorama', 'ambilight', 'vlog2', 'clone', 'movielens'},
+              'Bundled Leica 6.7 mode plug-ins')
+        for name, item in plugins.items():
+            data = apk.read(f'assets/{name}.zip')
+            check(item['url'] == f'assets://{name}.zip' and len(data) == item['size']
+                  and hashlib.md5(data, usedforsecurity=False).hexdigest() == item['md5'],
+                  f'Qigsaw asset metadata for {name}')
+        filters = set()
+        for variant in ('custom', 'not_custom'):
+            catalog = json.loads(apk.read(f'assets/cloudfilter/cloud_filter_{variant}.json'))
+            filters.update(item['filterId'] for item in catalog['filterConfig']['filterList'])
+            for group in ('filterConfig', 'categoryConfig'):
+                filename = catalog[group]['translation'].rsplit('/', 1)[-1]
+                check(bool(json.loads(apk.read('assets/cloudfilter/translation/' + filename))),
+                      f'Offline translation table for {variant} {group}')
+        check(len(filters) == 36, 'Original and 35 filter entries in the two catalogs')
+        for library in (prebuilt / 'lib/arm64').glob('*.so'):
+            check(apk.read('lib/arm64-v8a/' + library.name) == library.read_bytes(),
+                  f'Bundled JNI matches {library.name}')
 
     # Evaluate the real Android.mk; stub only Android's module-registration layer.
     with tempfile.TemporaryDirectory(prefix='leica-rom-make-') as temporary:
@@ -81,9 +105,9 @@ all:
                 check(not rows, 'No camera modules registered for unsupported devices')
                 continue
             modules = {row['LOCAL_MODULE']: row for row in rows}
-            check(len(modules) == len(rows) == 36, f'{device}: 36 unique camera build modules')
-            camera = modules['LeicaCameraMT6768']
-            check(set(camera['LOCAL_REQUIRED_MODULES'].split()) == set(modules) - {'LeicaCameraMT6768'},
+            check(len(modules) == len(rows) == 52, f'{device}: 52 unique camera build modules')
+            camera = modules['Leica67']
+            check(set(camera['LOCAL_REQUIRED_MODULES'].split()) == set(modules) - {'Leica67'},
                   f'{device}: every runtime dependency selected by the app')
             check('Aperture' in camera['LOCAL_OVERRIDES_PACKAGES'].split(), f'{device}: Aperture overridden')
             outputs = set()
@@ -99,18 +123,17 @@ all:
                 check(installed not in outputs, f'{device}: unique output {installed}')
                 outputs.add(installed)
                 if row['LOCAL_MODULE_CLASS'] == 'SHARED_LIBRARIES':
-                    check(directory == '/system/priv-app/LeicaCameraMT6768/lib/arm64',
+                    check(directory == '/system/priv-app/Leica67/lib/arm64',
                           f'{device}: app-private JNI path for {name}')
                     check(row['LOCAL_STRIP_MODULE'] == 'false', f'{device}: JNI kept unchanged for {name}')
                 elif row['LOCAL_MODULE_CLASS'] == 'APPS':
                     check(row['LOCAL_CERTIFICATE'] == 'PRESIGNED' and
                           Path(row['LOCAL_REPLACE_PREBUILT_APK_INSTALLED']).is_file(),
                           f'{device}: signed APK copied unchanged for {name}')
-            check('/system/priv-app/LeicaCameraMT6768/LeicaCamera.apk' in outputs,
+            check('/system/priv-app/Leica67/Leica67.apk' in outputs,
                   f'{device}: exact tested APK install path')
-            check('/product/overlay/LeicaCameraMT6768Overlay.apk' in outputs,
-                  f'{device}: defaults overlay install path')
-
+            check({'/system/etc/permissions/privapp-permissions-leica67.xml',
+                   '/system/etc/sysconfig/leica67.xml'} <= outputs, f'{device}: camera XML paths')
     contexts = []
     for line in (common / 'sepolicy/vendor/file_contexts').read_text().splitlines():
         if line.strip() and not line.startswith('#'):
@@ -149,7 +172,8 @@ all:
             for name in ['libmibokeh_mt6768.so', 'libarcsoft_supernight.so']:
                 relative = 'proprietary/vendor/lib64/' + name
                 data = (vendor / relative).read_bytes()
-                expected = provenance['files'][f'vendor/{device}/{name}']
+                expected = (vendor_patch['BOKEH_OUTPUT'] if name == 'libmibokeh_mt6768.so'
+                            else vendor_patch['NIGHT'][family][1])
                 check(hashlib.sha256(data).hexdigest() == expected, f'{device}: patched vendor hash {name}')
                 check(patch(data, name, family) == data, f'{device}: idempotent {name}')
                 original = subprocess.run(['git', 'show', f'HEAD:{relative}'], cwd=vendor,
@@ -170,8 +194,11 @@ all:
               f'{device}: both engine fixups registered')
     resources = ET.parse(common / 'overlay-lineage/lineage-sdk/lineage/res/res/values/config.xml')
     allowed = resources.find(".//string-array[@name='config_cameraAuxPackageAllowList']")
-    check([item.text for item in allowed] == ['com.android.camera'], 'Leica has auxiliary camera access')
-    check('LeicaCameraMT6768' in (common / 'mt6768.mk').read_text(), 'Common product selects Leica')
+    check([item.text for item in allowed] == ['org.local.leica67'], 'Leica has auxiliary camera access')
+    product = (common / 'mt6768.mk').read_text()
+    check('PRODUCT_PACKAGES += Leica67' in product.splitlines()
+          and 'TARGET_ENABLE_LEICA67_TEST' not in product,
+          'Common product selects Leica 6.7 by default')
     print(json.dumps({'result': 'pass', 'checks': len(checks),
                       'scope': 'Payload hashes, Make module registration, install paths, extraction patches, policy paths; no full Android build or hardware tests.'}, indent=2))
 

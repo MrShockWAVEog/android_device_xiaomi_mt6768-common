@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reproduce the hash-guarded Leica MT6768 v1.0.1 native fixes.
+"""Reproduce the hash-guarded Leica MT6768 native fixes.
 
 Accept the inspected stock blob or the exact already-patched output only.
 Unknown variants must be reviewed instead of patching an arbitrary instruction.
