@@ -66,8 +66,7 @@ PRODUCT_PACKAGES += \
     android.hardware.bluetooth-service.mediatek
 
 # Camera
-PRODUCT_PACKAGES += \
-    LeicaCameraMT6768
+PRODUCT_PACKAGES += Leica67
 
 # Cgroup
 PRODUCT_COPY_FILES += \
