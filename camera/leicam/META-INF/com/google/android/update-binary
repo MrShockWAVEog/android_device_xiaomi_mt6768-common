@@ -1,0 +1,7 @@
+#!/sbin/sh
+umask 022
+export OUTFD=$2 ZIPFILE=$3
+[ -f /data/adb/magisk/util_functions.sh ] || exit 1
+. /data/adb/magisk/util_functions.sh
+install_module
+exit $?
