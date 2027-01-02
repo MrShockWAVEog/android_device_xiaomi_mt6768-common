@@ -19,6 +19,11 @@ LOCAL_PRIVILEGED_MODULE := true
 LOCAL_MODULE_PATH := $(TARGET_OUT_APPS_PRIVILEGED)
 LOCAL_MULTILIB := 64
 LOCAL_DEX_PREOPT := false
+LOCAL_OPTIONAL_USES_LIBRARIES := \
+    miui-cameraopt \
+    com.android.extensions.appfunctions \
+    androidx.window.extensions \
+    androidx.window.sidecar
 # Copy the test-signed APK byte for byte, including its compressed DEX.
 # Repacking or re-signing would change the tested APK/update identity.
 LOCAL_REPLACE_PREBUILT_APK_INSTALLED := $(LOCAL_PATH)/Leica67.apk
