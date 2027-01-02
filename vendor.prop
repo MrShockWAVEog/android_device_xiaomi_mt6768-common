@@ -306,3 +306,9 @@ ro.vendor.connsys.dedicated.log=1
 
 # Zygote
 zygote.critical_window.minute=10
+
+# Low memory killer tuning
+persist.sys.ax_mem.critical_psi=0
+ro.lmk.lowmem_min_oom_score=1001
+ro.lmk.relaxed_available_memory=true
+ro.lmk.swap_free_low_percentage=20
